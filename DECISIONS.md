@@ -208,3 +208,36 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: p = (#{|mean(sign·d)| ≥ |mean(d)|} + 1) / (B + 1), B = 5,000 random sign vectors, seeded.
 - Why: The +1 keeps p > 0 and makes the Monte Carlo test valid (never anti-conservative). Identical runs give p = 1 exactly, a constant shift gives p ≈ 1/(B+1).
 - Revisit if: n is tiny (< 15); then enumerate all 2^n sign patterns exactly.
+
+## D-028: Halving subsets are nested and stratified by question type
+- Milestone: M8
+- Context: Successive halving evaluates on 30%, 60% then 100% of questions.
+- Decision: One seeded random order per qtype; each round takes the first `fraction` of every group. So 30% ⊂ 60% ⊂ 100%, and each subset keeps the single/multi-hop/unanswerable mix.
+- Why: Nesting means later rounds refine earlier estimates instead of drawing fresh noise; stratifying stops a round from accidentally containing no multi-hop questions. Trade-off: a config that is great on questions outside the first 30% can still be dropped early (inherent to halving).
+- Revisit if: round-1 subsets get smaller than ~20 questions (use a bigger first fraction).
+
+## D-029: The objective is a sort key, not a single scalar
+- Milestone: M8
+- Decision: Constrained objective = (feasible, metric, −tie_break) compared lexicographically; infeasible configs (mean context tokens over `max_context_tokens`) rank below all feasible ones. Weighted objective = Σ wᵢ·metricᵢ − w·tokens/max_tokens_in_round. For logs and charts, a scalar `score` (metric, minus 1 when infeasible) is reported.
+- Why: Lexicographic keys implement "maximise X subject to Y, tie-break on Z" exactly, without inventing penalty weights.
+- Revisit if: users want multi-objective optimisation without a constraint (use the Pareto set directly).
+
+## D-030: Significance family = finalists only; recommendation = best significant feasible finalist
+- Milestone: M8
+- Context: Holm across all ~290 configs would be very conservative, and most were only seen on 30% of questions.
+- Decision: Only fully evaluated finalists (≈⅑ of the space) are compared with the baseline, and Holm runs over that family. The recommendation is the best finalist on the objective among those with Holm-adjusted p ≤ 0.05, a positive delta, and a feasible token budget. If none qualify, Ragnostic says so and cites the MDE.
+- Why: Halving already acts as a (data-dependent) screen; testing everything would mostly test noise. Trade-off: the screening step reuses 60% of the questions that the final test also uses, so p-values are somewhat optimistic for the *selected* config (a winner's-curse effect). The report's limitations section says so; a held-out confirmation split is on the roadmap.
+- Revisit if: datasets are large enough to hold out a confirmation set (e.g. ≥ 300 questions).
+
+## D-031: Prescription headline describes changes by section, the diff table by field
+- Milestone: M8
+- Decision: Headline: "retriever dense → hybrid (alpha 0.3) and context budget 600 → 800"; the config-diff table lists every changed leaf (`retriever.fusion rrf → alpha`, ...). The headline's CI/p is exactly the Holm-family comparison (same seed), so the numbers match the table.
+- Why: People read the headline; tools and reviewers read the diff.
+- Revisit if: never.
+
+## D-032: Stage cache writes in place with a completion marker
+- Milestone: M8
+- Context: The first version wrote to `<key>.tmp/` then renamed it. On Windows the rename intermittently failed with "Access is denied" (an indexer or antivirus holding a handle) mid-search.
+- Decision: Write files into the final directory, then `.complete` last; an entry without the marker is treated as missing and recomputed.
+- Why: Same crash safety, no renames.
+- Revisit if: concurrent searches share one cache (then add a lock file).

@@ -65,15 +65,14 @@ class StageCache:
             value = compute()
             self.misses[stage] += 1
             if self.persist:
-                tmp = path.with_name(path.name + ".tmp")
-                if tmp.exists():
-                    shutil.rmtree(tmp)
-                tmp.mkdir(parents=True)
-                save(value, tmp)
-                (tmp / ".complete").write_text("ok")
+                # Write the files, then the `.complete` marker last: an interrupted write
+                # leaves no marker and is simply recomputed. (No directory rename: Windows
+                # refuses renames while an indexer or antivirus holds a handle.)
                 if path.exists():
-                    shutil.rmtree(path)
-                tmp.rename(path)
+                    shutil.rmtree(path, ignore_errors=True)
+                path.mkdir(parents=True, exist_ok=True)
+                save(value, path)
+                done.write_text("ok")
         self._memory[mem_key] = value
         return value
 

@@ -199,3 +199,43 @@ def compare(
     a, b = load_run(run_a), load_run(run_b)
     comps = [compare_runs(a, b, m) for m in KEY_METRICS if m in a.aggregates and m in b.aggregates]
     print_comparison(console, comps, a, b)
+
+
+# --------------------------------------------------------------------------- search
+
+
+@app.command()
+def search(
+    corpus: Path = typer.Option(..., "--corpus"),
+    qa: Path = typer.Option(..., "--qa"),
+    space: Path = typer.Option(..., "--space", help="Search space YAML."),
+    baseline: Path = typer.Option(..., "--baseline", help="Your current pipeline config YAML."),
+    budget_configs: int | None = typer.Option(
+        None, "--budget-configs", help="Cap on configs evaluated in round 1 (seeded sample)."
+    ),
+    min_overlap: float = typer.Option(0.5),
+) -> None:
+    """Successive-halving search from your baseline; prints the prescription."""
+    from ragnostic.config import load_pipeline_config, load_space
+    from ragnostic.report.console import print_prescription, print_search_summary
+    from ragnostic.search.search import run_search, save_search
+
+    runner = _runner(corpus, qa, min_overlap)
+    result = run_search(
+        runner, load_space(space), load_pipeline_config(baseline), budget_configs, console
+    )
+    result.corpus_path, result.qa_path = str(corpus), str(qa)
+    result.baseline.corpus_path, result.baseline.qa_path = str(corpus), str(qa)
+    path = save_search(result)
+    print_search_summary(console, result)
+    print_prescription(console, result)
+    console.print(f"Saved search [bold]{result.search_id}[/bold] -> {path}")
+
+
+@app.command()
+def recommend(search_id: str = typer.Argument("latest")) -> None:
+    """Print the prescription of a search (config diff, deltas with CIs, flips, YAML)."""
+    from ragnostic.report.console import print_prescription
+    from ragnostic.search.search import load_search
+
+    print_prescription(console, load_search(search_id))

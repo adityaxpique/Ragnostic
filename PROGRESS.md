@@ -10,6 +10,7 @@
 - [x] M5 Relevance + metrics + judge (fake)
 - [x] M6 Attribution + `diagnose`
 - [x] M7 Stats (bootstrap, paired tests, Holm, MDE)
+- [x] M8 Search (halving + Pareto)
 
 ## Blocked
 
@@ -25,3 +26,4 @@
 - M5: span-overlap relevance (graded; contains-or->=min_overlap), hit/recall@{1,3,5} on the final top-k, recall@ctx, MRR, graded nDCG@5, context precision, span coverage, tokens, latency; judges with evidence-substring verification.
 - M6: ordered attribution (SPLIT > NOT_RETRIEVED > RANKED_OUT > TRUNCATED > OK, generation refinements, abstention causes), Runner, `run` / `diagnose [--cause]` / `compare`. Baseline diagnosis on the demo: RETRIEVAL_OK 39, RANKED_OUT 18, NOT_RETRIEVED 4, TRUNCATED 3, N/A 16 (unanswerable, no generator); recall@5 0.688 [0.586, 0.789].
 - M7: seeded percentile bootstrap, paired bootstrap of differences, sign-flip permutation test, Holm, MDE (normal approximation). 86 tests passing.
+- M8: space expansion (list leaves, alternatives, exclude rules, dedupe by hash), nested stratified subsets, successive halving (290 -> 97 -> 33 configs at 30/60/100%), constrained or weighted objective, Pareto on (recall@5, tokens, p95 latency), Holm across finalists, prescription. Demo search: ~29s offline. Prescription: retriever dense -> hybrid (alpha 0.3) and context budget 600 -> 800: recall@5 +25.8 pts (95% CI +14.8 to +37.5, Holm p<0.01), RANKED_OUT 22% -> 5%, context tokens +18%.

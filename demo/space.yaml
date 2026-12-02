@@ -1,0 +1,41 @@
+# Offline demo search space (hash embedder + BM25 + MMR; no downloads, no API key).
+# Fields not listed here come from the baseline config.
+name: demo-offline
+
+chunker:
+  - {type: recursive, size: 400, overlap: 80}
+  - {type: recursive, size: 700, overlap: 200}
+  - {type: recursive, size: 1000, overlap: 150}
+  - {type: markdown_heading, size: 600}
+  - {type: sentence, size: 5, overlap: 1}
+
+embedder: hash
+
+retriever:
+  - dense
+  - bm25
+  - {type: hybrid, fusion: rrf}
+  - {type: hybrid, fusion: alpha, alpha: [0.3, 0.7]}
+
+reranker:
+  - none
+  - {type: mmr, lambda: 0.5}
+
+top_k: [4, 6, 8]
+context_budget_tokens: [800, 1500]
+
+# Partial configs to skip (dotted paths). Example: big budgets are pointless with top-4
+# of small chunks, since they can never be filled.
+exclude:
+  - {chunker.size: 400, context_budget_tokens: 1500, top_k: 4}
+
+objective:
+  type: constrained          # or: weighted (uses `weights`)
+  metric: recall@5
+  max_context_tokens: 1000   # mean packed tokens per question must stay within this
+  tie_break: p95_latency_ms
+
+halving:
+  fractions: [0.3, 0.6, 1.0]
+  keep: 0.3333
+  seed: 7

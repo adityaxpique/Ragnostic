@@ -7,7 +7,7 @@ from rich.table import Table
 
 from ragnostic.corpus import Corpus
 from ragnostic.dataset.health import HealthReport
-from ragnostic.models import Comparison, QAItem, RunResult
+from ragnostic.models import Comparison, QAItem, RunResult, SearchResult
 
 
 def print_health(console: Console, h: HealthReport) -> None:
@@ -186,3 +186,83 @@ def print_comparison(console: Console, comps: list[Comparison], a: RunResult, b:
         for c in causes
     )
     console.print(f"Cause shift: {shift}")
+
+
+def print_prescription(console: Console, result: SearchResult) -> None:
+    from rich.panel import Panel
+    from rich.syntax import Syntax
+
+    p = result.prescription
+    if p is None:
+        console.print("No prescription in this search.")
+        return
+    style = "green" if p.significant else "yellow"
+    console.print(
+        Panel(f"[bold]{p.headline}[/bold]\n\n{p.message}", title="Prescription", border_style=style)
+    )
+    if not p.significant:
+        return
+    t = Table(title="Config diff (baseline -> recommended)")
+    t.add_column("field")
+    t.add_column("baseline")
+    t.add_column("recommended")
+    for k, (a, b) in p.config_diff.items():
+        t.add_row(k, str(a), str(b))
+    console.print(t)
+    t = Table(title="Metric deltas (paired, recommended - baseline)")
+    for col in ("metric", "baseline", "recommended", "Δ", "95% CI", "p", "p (Holm)"):
+        t.add_column(col, justify="right" if col != "metric" else "left")
+    for c in p.metric_deltas:
+        t.add_row(
+            c.metric,
+            f"{c.baseline_mean:.3f}",
+            f"{c.candidate_mean:.3f}",
+            f"{c.delta:+.3f}",
+            f"[{c.ci_low:+.3f}, {c.ci_high:+.3f}]",
+            f"{c.p_value:.4f}",
+            f"{c.p_holm:.4f}" if c.metric == result.objective.get("metric") else "-",
+        )
+    console.print(t)
+    shift = ", ".join(f"{k} {a:.0%}→{b:.0%}" for k, (a, b) in p.cause_shift.items())
+    console.print(f"[bold]Failure-mode shift:[/bold] {shift}")
+    cost = ", ".join(f"{k} {a:,.1f}→{b:,.1f}" for k, (a, b) in p.cost_deltas.items())
+    console.print(f"[bold]Cost:[/bold] {cost}")
+    console.print(f"[bold]Fixed ({len(p.fixed)}):[/bold] {', '.join(p.fixed) or '-'}")
+    console.print(f"[bold]Newly broken ({len(p.broken)}):[/bold] {', '.join(p.broken) or '-'}")
+    if p.mde is not None:
+        console.print(f"Minimum detectable effect at this n: ±{p.mde * 100:.1f} pts")
+    console.print(Syntax(p.recommended_yaml, "yaml", theme="ansi_dark"))
+
+
+def print_search_summary(console: Console, result: SearchResult) -> None:
+    rounds = " → ".join(f"{r.n_configs} configs @ {r.fraction:.0%}" for r in result.rounds)
+    console.print(
+        f"Search {result.search_id}: {result.n_configs_total} configs in space; {rounds}; "
+        f"{result.elapsed_s:.1f}s"
+    )
+    t = Table(title="Finalists vs baseline")
+    metric = result.objective.get("metric", "recall@5")
+    for col in ("config", metric, "Δ", "p (Holm)", "ctx tokens", "pareto"):
+        t.add_column(col, justify="left" if col == "config" else "right")
+    b = result.baseline
+    t.add_row(
+        f"[bold]baseline: {b.config.short_label()}[/bold]",
+        f"{b.aggregates[metric].mean:.3f}",
+        "",
+        "",
+        f"{b.cost.mean_context_tokens:.0f}",
+        "★" if b.config_hash in result.pareto else "",
+    )
+    comps = {c.config_hash: c for c in result.comparisons}
+    for r in result.runs[:12]:
+        c = comps.get(r.config_hash)
+        sig = c is not None and c.significant
+        t.add_row(
+            r.config.short_label(),
+            f"{r.aggregates[metric].mean:.3f}",
+            f"{c.delta:+.3f}" if c else "",
+            (f"[green]{c.p_holm:.4f}[/green]" if sig else f"{c.p_holm:.4f}") if c else "",
+            f"{r.cost.mean_context_tokens:.0f}",
+            "★" if r.config_hash in result.pareto else "",
+        )
+    console.print(t)
