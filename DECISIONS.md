@@ -122,3 +122,32 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: Send `output_config.format` (JSON schema) for structured tasks and `output_config.effort = "low"` for these short tasks; no temperature. Determinism comes from the SQLite response cache instead.
 - Why: Schema-constrained output removes parse failures; caching makes reruns reproducible and free.
 - Revisit if: judge agreement studies show low effort hurts judging quality (then raise effort for the judge only).
+
+## D-016: Baseline context budget of 600 tokens
+- Milestone: M3
+- Context: The brief fixes the Cenra-like baseline (recursive 700/200, dense, top-6, no reranker) but not its context budget. On the demo corpus a 700-char chunk is ~106 approximate tokens, so six chunks are ~640 tokens.
+- Options considered: 800, 1500 (the values in the search space), 600.
+- Decision: 600 tokens.
+- Why: A support bot with a small model or a long system prompt routinely packs ~600 tokens of retrieved context. It means the baseline sometimes truncates its 5th/6th chunk, so TRUNCATED shows up as a real failure mode in the demo, which is the kind of thing Ragnostic exists to surface. Trade-off: this choice is ours, not Cenra's; it is labelled as such in the README.
+- Revisit if: the real Cenra budget is known; put it in `demo/baseline.yaml`.
+
+## D-017: Heading paths are indexed by BM25 as well as embedded
+- Milestone: M3
+- Context: `markdown_heading` stores the heading path in a separate `header` field (offsets unchanged). The brief says it is used for embedding.
+- Decision: The same `header + text` is used for both the embedding and the BM25 index.
+- Why: Headings carry the topic words users search with ("Parental leave"). Using them in only one retriever would make hybrid comparisons lopsided. Relevance/offsets still use the chunk text only.
+- Revisit if: header text causes false positives for short sections.
+
+## D-018: What is cached where
+- Milestone: M3
+- Context: The brief asks for a cache key per stage.
+- Decision: chunk, embed, index (BM25) and retrieve/rerank (rankings for *all* dataset questions) are persisted under `.ragnostic/cache/<stage>/<key>/`. Packing isn't persisted (a pure, microsecond-cheap function of the reranked list). Generation isn't stage-cached; real LLM calls go through the SQLite response cache and the fake is instant.
+- Why: Rankings for all questions are tiny, and computing them once means successive-halving subsets (30%, 60%, 100%) all hit the same cache entry. Trade-off: the first run of a config pays for all questions even when only 30% are evaluated, which is cheap at this scale.
+- Revisit if: datasets reach tens of thousands of questions; then cache rankings per question shard.
+
+## D-019: Retrieval latency is measured per question and cached with the ranking
+- Milestone: M3
+- Context: p95 latency is a tie-breaker and a Pareto axis, but cached results would otherwise report ~0 ms.
+- Decision: Each question is retrieved individually (query embedding + scoring + top-n) and its wall time stored alongside the ranking. Cache hits return the latency measured when the entry was computed.
+- Why: Latency then reflects the configuration, not whether it happened to be cached. Trade-off: timings carry machine noise from the first computation; they are indicative, which the report says.
+- Revisit if: latency becomes a primary objective; then benchmark separately with repeated runs.

@@ -150,6 +150,19 @@ class RetrieverConfig(_Cfg):
     candidate_pool: int = Field(50, gt=0)
     rrf_k: int = 60
 
+    @model_validator(mode="before")
+    @classmethod
+    def _from_string(cls, value: Any) -> Any:
+        # Accept "dense", "bm25", "hybrid" (RRF) and "hybrid-alpha:0.3".
+        if isinstance(value, str):
+            if value.startswith("hybrid-alpha"):
+                alpha = float(value.split(":", 1)[1]) if ":" in value else 0.5
+                return {"type": "hybrid", "fusion": "alpha", "alpha": alpha}
+            if value == "hybrid-rrf":
+                return {"type": "hybrid", "fusion": "rrf"}
+            return {"type": value}
+        return value
+
     @model_validator(mode="after")
     def _normalise(self) -> RetrieverConfig:
         # Irrelevant knobs are reset so that equivalent configs hash identically.
