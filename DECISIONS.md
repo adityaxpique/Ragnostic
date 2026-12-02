@@ -241,3 +241,23 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: Write files into the final directory, then `.complete` last; an entry without the marker is treated as missing and recomputed.
 - Why: Same crash safety, no renames.
 - Revisit if: concurrent searches share one cache (then add a lock file).
+
+## D-033: Report styling: palette as CSS custom properties, fixed hue per failure cause
+- Milestone: M9
+- Context: The report has charts in two themes and must open offline.
+- Decision: SVG marks carry classes (`cause-RANKED_OUT`, `mark-baseline`); one `<style>` block maps them to light/dark palette values via custom properties and `prefers-color-scheme`. Each failure cause has a fixed hue everywhere (legend, bars, shift table); successes are neutral grey so failures stand out. Every chart has a legend, `<title>` hover tooltips, and a table view next to it.
+- Why: Colour follows the entity, never the rank, so "orange = RANKED_OUT" holds across charts; colour is never the only carrier of meaning.
+- Revisit if: more than 8 failure causes are ever shown at once (fold rare ones into "other").
+
+## D-034: The Pareto chart's step line is the 2-D frontier; dots mark the 3-D frontier
+- Milestone: M9
+- Context: The frontier is defined on (recall@5, context tokens, p95 latency). Drawing a step line through 3-D frontier points on a 2-D plot zig-zags and looks wrong (a point can be on the 3-D frontier only because it is fast).
+- Decision: Blue dots = 3-D frontier membership; the dashed line = frontier of the two plotted axes.
+- Why: Each visual element means one thing that can be read off the chart.
+
+## D-035: Traces are stored only for the baseline, the recommendation and the top-3 finalists
+- Milestone: M9
+- Context: Full traces (50 candidates × 80 questions) for 33 finalists made search JSON ~20 MB.
+- Decision: Strip traces from other finalists after the prescription is chosen. Per-question metrics and causes are kept for all finalists.
+- Why: The explorer needs baseline vs recommended chunks; stacked bars need only cause counts. results.json is ~7 MB for the demo.
+- Revisit if: users want to explore any finalist (add `--keep-traces all`).

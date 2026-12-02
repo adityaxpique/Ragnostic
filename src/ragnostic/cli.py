@@ -239,3 +239,95 @@ def recommend(search_id: str = typer.Argument("latest")) -> None:
     from ragnostic.search.search import load_search
 
     print_prescription(console, load_search(search_id))
+
+
+# --------------------------------------------------------------------------- report
+
+
+def _load_any(result_id: str):  # noqa: ANN202 - RunResult | SearchResult
+    from ragnostic.runner import RUNS_DIR, load_run
+    from ragnostic.search.search import SEARCHES_DIR, load_search
+
+    if result_id.startswith("search") or (
+        result_id == "latest" and (SEARCHES_DIR / "latest").exists()
+    ):
+        return load_search(result_id)
+    if result_id.startswith("run") or (RUNS_DIR / "latest").exists():
+        return load_run(result_id)
+    raise typer.BadParameter(f"no run or search {result_id!r}")
+
+
+@app.command()
+def report(
+    result_id: str = typer.Argument("latest", help="RUN_ID or SEARCH_ID (prefix ok)."),
+    out: Path | None = typer.Option(None, "--out", help="Output folder (default reports/<id>)."),
+    open_browser: bool = typer.Option(False, "--open", help="Open the report in a browser."),
+) -> None:
+    """Write report.html (single file, offline), results.json and per_question.csv."""
+    from ragnostic.models import SearchResult
+    from ragnostic.report.html import write_outputs
+
+    result = _load_any(result_id)
+    rid = result.search_id if isinstance(result, SearchResult) else result.run_id
+    paths = write_outputs(result, out or Path("reports") / rid)
+    for name, path in paths.items():
+        console.print(f"{name:>8}: {path}")
+    if open_browser:
+        import webbrowser
+
+        webbrowser.open(paths["report"].resolve().as_uri())
+
+
+# --------------------------------------------------------------------------- init / demo
+
+BASELINE_TEMPLATE = """# Your current pipeline. Ragnostic measures everything relative to this.
+name: my-baseline
+chunker: {type: recursive, size: 700, overlap: 200, unit: chars}   # fixed_chars | recursive | sentence | markdown_heading
+embedder: {type: hash}            # hash (offline) | st with model: BAAI/bge-small-en-v1.5
+retriever: {type: dense, candidate_pool: 50}   # dense | bm25 | hybrid (fusion: rrf | alpha)
+reranker: {type: none}            # none | mmr (lambda) | cross_encoder (model)
+top_k: 6
+context_budget_tokens: 1500
+generator: {type: none}           # none | fake | anthropic
+"""
+
+SPACE_TEMPLATE = """# Search space: any leaf may be a list; a section may be a list of alternatives.
+# Fields not listed come from the baseline.
+chunker:
+  - {type: recursive, size: [400, 700, 1000], overlap: 100}
+  - {type: markdown_heading, size: 600}
+retriever: [dense, bm25, hybrid]
+reranker: [none, {type: mmr, lambda: 0.5}]
+top_k: [4, 6, 8]
+context_budget_tokens: [800, 1500]
+exclude: []
+objective:
+  type: constrained
+  metric: recall@5
+  max_context_tokens: 1200
+halving: {fractions: [0.3, 0.6, 1.0], keep: 0.3333, seed: 7}
+"""
+
+
+@app.command()
+def init(force: bool = typer.Option(False, help="Overwrite existing files.")) -> None:
+    """Scaffold baseline.yaml and space.yaml in the current folder."""
+    for name, body in (("baseline.yaml", BASELINE_TEMPLATE), ("space.yaml", SPACE_TEMPLATE)):
+        path = Path(name)
+        if path.exists() and not force:
+            console.print(f"{name} exists; skipped (use --force to overwrite).")
+            continue
+        path.write_text(body, encoding="utf-8")
+        console.print(f"Wrote {name}")
+
+
+@app.command()
+def demo(
+    mode: str = typer.Argument("offline", help="offline | models | llm"),
+    out: Path = typer.Option(Path("reports") / "demo", "--out"),
+    regenerate: bool = typer.Option(False, help="Regenerate demo/qa.jsonl (offline fake LLM)."),
+) -> None:
+    """Run the bundled demo end to end (what `make demo-*` calls)."""
+    from ragnostic.demo import run_demo
+
+    run_demo(mode, out, regenerate, console)

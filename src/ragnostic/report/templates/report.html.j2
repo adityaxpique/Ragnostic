@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f6f6f4; --surface-1: #ffffff; --border: #e2e2de;
+  --text-primary: #191919; --text-secondary: #666666; --grid: #ececec;
+  --accent: #257de0; --good: #008a17; --warn: #b26b00; --bad: #c62f30;
+  --series-1: #257de0; --baseline: #191919; --recommended: #f47230; --other: #9fb8d6;
+  --c-split: #6a4ce2; --c-notret: #ec4647; --c-ranked: #f47230; --c-trunc: #f2a600;
+  --c-fabst: #ee7fac; --c-ignored: #257de0; --c-unfaith: #00b894; --c-missed: #555555;
+  --c-ok: #cfd8cf; --c-na: #e8e8e4; --mark: #ffe08a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface-0: #111111; --surface-1: #191919; --border: #2e2e2e;
+    --text-primary: #efefef; --text-secondary: #9c9c9c; --grid: #2a2a2a;
+    --accent: #338ced; --good: #0aac23; --warn: #d28e05; --bad: #eb6263;
+    --series-1: #338ced; --baseline: #efefef; --recommended: #e76624; --other: #4f6a8a;
+    --c-split: #9887ef; --c-notret: #eb6263; --c-ranked: #e76624; --c-trunc: #d28e05;
+    --c-fabst: #e24d8b; --c-ignored: #338ced; --c-unfaith: #00a888; --c-missed: #8a8a8a;
+    --c-ok: #3a463a; --c-na: #2c2c2c; --mark: #6b5713;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 1120px; margin: 0 auto; padding: 24px 20px 64px; }
+h1 { font-size: 22px; margin: 0 0 4px; }
+h2 { font-size: 17px; margin: 0 0 12px; }
+h3 { font-size: 14px; margin: 16px 0 6px; }
+section { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px;
+  padding: 18px 20px; margin: 16px 0; }
+.meta { color: var(--text-secondary); font-size: 12px; }
+.meta code { font-size: 12px; }
+.muted { color: var(--text-secondary); }
+code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; }
+pre { background: var(--surface-0); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+th { color: var(--text-secondary); font-weight: 600; font-size: 12px; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tr.baseline td { font-weight: 600; }
+tr.recommended td { background: color-mix(in srgb, var(--recommended) 10%, transparent); }
+.prescription { border: 2px solid var(--good); }
+.prescription.none { border-color: var(--warn); }
+.prescription .headline { font-size: 17px; font-weight: 600; margin: 0 0 8px; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+  border: 1px solid var(--border); white-space: nowrap; }
+.pill.sig { color: var(--good); border-color: var(--good); }
+.pill.warn { color: var(--warn); border-color: var(--warn); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+@media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; font-size: 13px; }
+.kv dt { color: var(--text-secondary); }
+.kv dd { margin: 0; }
+.warning { color: var(--warn); }
+.up { color: var(--good); } .down { color: var(--bad); }
+/* charts */
+svg.chart { display: block; max-width: 100%; height: auto; overflow: visible; }
+svg .grid { stroke: var(--grid); stroke-width: 1; }
+svg .t-primary { fill: var(--text-primary); }
+svg .t-secondary { fill: var(--text-secondary); }
+svg .hit { fill: transparent; }
+svg .hover:hover .hit { fill: color-mix(in srgb, var(--text-primary) 5%, transparent); }
+svg .whisker { stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+svg .series-1 { color: var(--series-1); } svg .series-1 .dot { fill: var(--series-1); }
+svg .mark-baseline { color: var(--baseline); fill: var(--baseline); }
+svg .mark-baseline .dot { fill: var(--baseline); }
+svg .mark-recommended { color: var(--recommended); fill: var(--recommended); }
+svg .mark-recommended .dot { fill: var(--recommended); }
+svg circle.mark-other { fill: var(--other); }
+svg circle.on-front { stroke: var(--surface-1); stroke-width: 2; }
+svg circle.mark-other.on-front { fill: var(--series-1); }
+svg .frontier { fill: none; stroke: var(--series-1); stroke-width: 2; stroke-dasharray: 5 4; opacity: .8; }
+svg .series-1-fill { fill: var(--series-1); }
+.cause-SPLIT, .sw-SPLIT { fill: var(--c-split); background: var(--c-split); }
+.cause-NOT_RETRIEVED, .sw-NOT_RETRIEVED { fill: var(--c-notret); background: var(--c-notret); }
+.cause-RANKED_OUT, .sw-RANKED_OUT { fill: var(--c-ranked); background: var(--c-ranked); }
+.cause-TRUNCATED, .sw-TRUNCATED { fill: var(--c-trunc); background: var(--c-trunc); }
+.cause-FALSE_ABSTAIN, .sw-FALSE_ABSTAIN { fill: var(--c-fabst); background: var(--c-fabst); }
+.cause-IGNORED_CONTEXT, .sw-IGNORED_CONTEXT { fill: var(--c-ignored); background: var(--c-ignored); }
+.cause-UNFAITHFUL, .sw-UNFAITHFUL { fill: var(--c-unfaith); background: var(--c-unfaith); }
+.cause-MISSED_ABSTAIN, .sw-MISSED_ABSTAIN { fill: var(--c-missed); background: var(--c-missed); }
+.cause-RETRIEVAL_OK, .cause-CORRECT, .cause-CORRECT_ABSTAIN, .sw-RETRIEVAL_OK, .sw-CORRECT, .sw-CORRECT_ABSTAIN { fill: var(--c-ok); background: var(--c-ok); }
+.cause-NA, .sw-NA { fill: var(--c-na); background: var(--c-na); }
+svg text[class^="on-cause-"] { fill: #191919; font-weight: 600; }
+svg text.on-cause-SPLIT, svg text.on-cause-NOT_RETRIEVED, svg text.on-cause-IGNORED_CONTEXT, svg text.on-cause-MISSED_ABSTAIN { fill: #ffffff; }
+@media (prefers-color-scheme: dark) { svg text.on-cause-RETRIEVAL_OK, svg text.on-cause-CORRECT, svg text.on-cause-CORRECT_ABSTAIN, svg text.on-cause-NA { fill: #efefef; } }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; margin: 4px 0 10px; color: var(--text-primary); }
+.legend span.sw { display: inline-block; width: 11px; height: 11px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend .ring { border: 2px solid currentColor; border-radius: 99px; background: none !important; }
+.cause { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11.5px; padding: 1px 6px; border-radius: 4px; white-space: nowrap; }
+.cause.fail { color: var(--bad); border: 1px solid color-mix(in srgb, var(--bad) 40%, transparent); }
+.cause.ok { color: var(--text-secondary); border: 1px solid var(--border); }
+/* explorer */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.filters input[type=search], .filters select { font: inherit; padding: 5px 8px; border-radius: 6px;
+  border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary); }
+.filters input[type=search] { min-width: 240px; }
+tbody.q > tr.row { cursor: pointer; }
+tbody.q > tr.row:hover td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
+tbody.q > tr.detail { display: none; }
+tbody.q.open > tr.detail { display: table-row; }
+tbody.q.open > tr.row td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.detail td { background: var(--surface-0); padding: 12px 14px; }
+.chunks { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+@media (max-width: 800px) { .chunks { grid-template-columns: 1fr; } }
+.chunk { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; margin: 6px 0;
+  background: var(--surface-1); font-size: 12.5px; white-space: pre-wrap; }
+.chunk .head { font-size: 11px; color: var(--text-secondary); margin-bottom: 3px; white-space: normal; }
+.chunk.truncated { border-style: dashed; opacity: .75; }
+.chunk.rel { border-color: var(--good); }
+mark.gold { background: var(--mark); color: inherit; border-radius: 2px; }
+.gold-ctx { white-space: pre-wrap; font-size: 12.5px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; }
+.count { color: var(--text-secondary); font-size: 12px; }
+footer { color: var(--text-secondary); font-size: 12px; text-align: center; margin-top: 24px; }
+</style>
+</head>
+<body>
+<main>
+
+<!-- 1. Header -->
+<header>
+  <h1>Ragnostic report</h1>
+  <div class="meta">
+    {% if kind == "search" %}Search <code>{{ result.search_id }}</code> · {{ result.n_configs_total }} configs in space · {{ "%.1f"|format(result.elapsed_s) }}s ·{% else %}Run <code>{{ run.run_id }}</code> ·{% endif %}
+    corpus <code>{{ run.corpus_hash }}</code> · dataset <code>{{ run.dataset_hash }}</code> · n = {{ run.questions|length }} questions ·
+    generated {{ generated }} · ragnostic {{ version }}{% for k, v in versions.items() if k != "ragnostic" %} · {{ k }} {{ v }}{% endfor %}
+  </div>
+</header>
+
+{% if kind == "search" %}
+<!-- 2. Prescription -->
+<section class="prescription {{ '' if prescription.significant else 'none' }}">
+  <h2>Prescription</h2>
+  <p class="headline">{{ prescription.headline }}</p>
+  <p>{{ prescription.message }}</p>
+  {% if prescription.significant %}
+  <div class="grid2">
+    <div>
+      <h3>Config diff (baseline → recommended)</h3>
+      <table>
+        <tr><th>field</th><th>baseline</th><th>recommended</th></tr>
+        {% for k, v in prescription.config_diff.items() %}
+        <tr><td><code>{{ k }}</code></td><td>{{ v[0] }}</td><td><b>{{ v[1] }}</b></td></tr>
+        {% endfor %}
+      </table>
+      <h3>Failure-mode shift</h3>
+      <table>
+        <tr><th>cause</th><th class="n">baseline</th><th class="n">recommended</th></tr>
+        {% for c, v in prescription.cause_shift.items() %}
+        <tr><td><span class="cause {{ 'ok' if c in success else 'fail' }}">{{ c }}</span></td>
+          <td class="n">{{ v[0]|pct }}</td><td class="n">{{ v[1]|pct }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    <div>
+      <h3>Metric deltas (paired, same questions)</h3>
+      <table>
+        <tr><th>metric</th><th class="n">base</th><th class="n">rec</th><th class="n">Δ pts</th><th class="n">95% CI</th><th class="n">p</th></tr>
+        {% for c in prescription.metric_deltas %}
+        <tr><td>{{ c.metric }}{% if c.metric == metric %} <span class="pill sig">objective</span>{% endif %}</td>
+          <td class="n">{{ c.baseline_mean|f3 }}</td><td class="n">{{ c.candidate_mean|f3 }}</td>
+          <td class="n {{ 'up' if c.delta > 0 else ('down' if c.delta < 0 else '') }}">{{ c.delta|pts }}</td>
+          <td class="n">[{{ c.ci_low|pts }}, {{ c.ci_high|pts }}]</td>
+          <td class="n">{{ c.p_holm|pval if c.metric == metric else c.p_value|pval }}{% if c.metric == metric %}<sup>Holm</sup>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+      <h3>Cost</h3>
+      <table>
+        <tr><th>cost</th><th class="n">baseline</th><th class="n">recommended</th></tr>
+        {% for k, v in prescription.cost_deltas.items() %}
+        <tr><td>{{ k }}</td><td class="n">{{ v[0]|num(1) }}</td><td class="n">{{ v[1]|num(1) }}</td></tr>
+        {% endfor %}
+      </table>
+      <p class="muted">Fixed {{ prescription.fixed|length }} question(s), newly broken {{ prescription.broken|length }}{% if prescription.broken %}: {{ prescription.broken|join(", ") }}{% endif %}. Minimum detectable effect at this n: ±{{ "%.1f"|format(prescription.mde * 100) }} pts.</p>
+    </div>
+  </div>
+  <h3>Recommended config (paste-ready)</h3>
+  <pre>{{ prescription.recommended_yaml }}</pre>
+  {% endif %}
+</section>
+{% endif %}
+
+<!-- 3. Dataset health -->
+<section>
+  <h2>Dataset health</h2>
+  <div class="grid2">
+    <dl class="kv">
+      <dt>questions</dt><dd>{{ health.n }} ({{ health.n_answerable }} answerable)</dd>
+      <dt>by type</dt><dd>{% for k, v in health.by_qtype.items()|sort %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %}</dd>
+      <dt>difficulty</dt><dd>{% for k, v in health.by_difficulty.items()|sort %}{{ k }} {{ v }}{% if not loop.last %} · {% endif %}{% endfor %} (easy {{ health.easy_pct|pct }})</dd>
+      <dt>reviewed</dt><dd>{{ health.reviewed_pct|pct }}</dd>
+      <dt>doc coverage</dt><dd>{{ health.docs_covered }}/{{ health.docs_total }} ({{ health.doc_coverage|pct }})</dd>
+      <dt>span length</dt><dd>median {{ health.span_len.median|num }} · p90 {{ health.span_len.p90|num }} · max {{ health.span_len.max|num }} chars</dd>
+    </dl>
+    <div>
+      <p style="font-size:24px; margin:0; font-weight:600">±{{ "%.1f"|format(health.mde_recall5 * 100) }} pts</p>
+      <p class="muted" style="margin:2px 0 8px">Minimum detectable effect on recall@5 at α = 0.05 and 80% power ({{ health.mde_basis }}). Smaller differences can't be told apart from noise with this many questions.</p>
+      {% for w in health.warnings %}<p class="warning">⚠ {{ w }}</p>{% endfor %}
+    </div>
+  </div>
+</section>
+
+{% if kind == "search" %}
+<!-- 4. Leaderboard -->
+<section>
+  <h2>Leaderboard <span class="count">baseline + top {{ leaderboard|length - 1 }} of {{ result.runs|length }} finalists (all on 100% of questions)</span></h2>
+  <div class="legend">
+    <span><span class="sw ring" style="color:var(--baseline)"></span>baseline</span>
+    <span><span class="sw ring" style="color:var(--recommended)"></span>recommended</span>
+    <span><span class="sw ring" style="color:var(--series-1)"></span>other finalists</span>
+  </div>
+  {{ ci_svg }}
+  <h3>Table view</h3>
+  <table>
+    <tr><th>config</th><th class="n">{{ metric }}</th><th class="n">95% CI</th><th class="n">Δ pts</th><th class="n">p (Holm)</th>
+      <th class="n">MRR</th><th class="n">nDCG@5</th><th class="n">recall@ctx</th><th class="n">ctx tokens</th><th class="n">p95 ms</th><th>Pareto</th></tr>
+    {% for r in leaderboard %}
+    <tr class="{{ 'baseline' if r.baseline else '' }} {{ 'recommended' if r.recommended else '' }}">
+      <td>{{ r.label }}{% if r.baseline %} <span class="pill">baseline</span>{% endif %}{% if r.recommended %} <span class="pill sig">recommended</span>{% endif %}</td>
+      <td class="n">{{ r.metric.mean|f3 if r.metric else "–" }}</td>
+      <td class="n">{% if r.metric %}[{{ r.metric.ci_low|f3 }}, {{ r.metric.ci_high|f3 }}]{% endif %}</td>
+      <td class="n">{{ r.delta|pts }}</td>
+      <td class="n">{% if r.p_holm is not none %}{{ r.p_holm|pval }}{% if r.significant %} ✱{% endif %}{% endif %}</td>
+      <td class="n">{{ r.mrr|f3 }}</td><td class="n">{{ r.ndcg|f3 }}</td><td class="n">{{ r.recall_ctx|f3 }}</td>
+      <td class="n">{{ r.tokens|num }}</td><td class="n">{{ r.p95|num(2) }}</td><td>{{ "★" if r.pareto else "" }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+</section>
+
+<!-- 5. Pareto -->
+<section>
+  <h2>Trade-offs: {{ metric }} vs context tokens</h2>
+  <p class="muted">Each dot is a fully evaluated config. Blue dots are on the Pareto frontier for ({{ metric }} ↑, context tokens ↓, p95 latency ↓): no other config is better on all three. The dashed step line is the frontier for the two plotted axes only. {% if objective.max_context_tokens %}The objective's token budget is {{ objective.max_context_tokens|num }} tokens.{% endif %}</p>
+  <div class="legend">
+    <span><span class="sw" style="background:var(--baseline);border-radius:99px"></span>baseline</span>
+    <span><span class="sw" style="background:var(--recommended);border-radius:99px"></span>recommended</span>
+    <span><span class="sw" style="background:var(--series-1);border-radius:99px"></span>on the frontier</span>
+    <span><span class="sw" style="background:var(--other);border-radius:99px"></span>dominated</span>
+  </div>
+  {{ pareto_svg }}
+</section>
+{% else %}
+<section>
+  <h2>Metrics <span class="count">{{ run.config.short_label() }}</span></h2>
+  <table>
+    <tr><th>metric</th><th class="n">mean</th><th class="n">95% CI</th><th class="n">n</th></tr>
+    {% for k, a in key_metrics %}
+    <tr><td>{{ k }}</td><td class="n">{{ "%.3f"|format(a.mean) }}</td><td class="n">[{{ "%.3f"|format(a.ci_low) }}, {{ "%.3f"|format(a.ci_high) }}]</td><td class="n">{{ a.n }}</td></tr>
+    {% endfor %}
+  </table>
+</section>
+{% endif %}
+
+<!-- 6. Failure attribution -->
+<section>
+  <h2>Failure attribution</h2>
+  <p class="muted">One primary cause per question, checked in pipeline order: SPLIT → NOT_RETRIEVED → RANKED_OUT → TRUNCATED → OK. Grey segments are successes (N/A = unanswerable question with no generator to abstain).</p>
+  <div class="legend">
+    {% for c in causes if c in cause_cols %}<span><span class="sw sw-{{ c|replace('/', '') }}"></span>{{ c }}</span>{% endfor %}
+  </div>
+  {{ stacked_svg }}
+  <h3>Table view</h3>
+  <table>
+    <tr><th>config</th>{% for c in cause_cols %}<th class="n">{{ c }}</th>{% endfor %}</tr>
+    {% for row in cause_table %}
+    <tr><td>{{ row.name }}{% if row.name != row.label %} <span class="muted">{{ row.label }}</span>{% endif %}</td>
+      {% for n, share in row.cells %}<td class="n">{{ n }} <span class="muted">({{ share|pct }})</span></td>{% endfor %}</tr>
+    {% endfor %}
+  </table>
+  <h3>What to do about each cause</h3>
+  <table>
+    {% for c, hint in fix_hints.items() if c in cause_cols %}<tr><td><span class="cause fail">{{ c }}</span></td><td>{{ hint }}</td></tr>{% endfor %}
+  </table>
+</section>
+
+{% if kind == "search" %}
+<!-- 7. Halving -->
+<section>
+  <h2>Successive halving</h2>
+  <p class="muted">Every config is scored on a stratified sample of questions; the best third moves on to a bigger sample. The baseline always runs on all questions.</p>
+  {{ rounds_svg }}
+</section>
+{% endif %}
+
+<!-- 8. Per-question explorer -->
+<section>
+  <h2>Per-question explorer</h2>
+  <p class="muted">Click a row to see the gold span (highlighted) against the chunks each config retrieved. Highlighted text inside a chunk is the part that overlaps the gold span; a chunk counts as relevant at ≥ {{ (min_overlap * 100)|int }}% overlap or if it contains the span.</p>
+  <div class="filters">
+    <input type="search" id="f-text" placeholder="Search questions or ids…" aria-label="Search questions">
+    <select id="f-qtype" aria-label="Question type"><option value="">all types</option><option>single</option><option>multi_hop</option><option>unanswerable</option></select>
+    <select id="f-base" aria-label="Baseline cause"><option value="">baseline: any cause</option>{% for c in causes %}<option>{{ c }}</option>{% endfor %}</select>
+    {% if rec %}<select id="f-rec" aria-label="Recommended cause"><option value="">recommended: any cause</option>{% for c in causes %}<option>{{ c }}</option>{% endfor %}</select>
+    <select id="f-flip" aria-label="Flipped"><option value="">fixed or broken: any</option><option value="fixed">fixed</option><option value="broken">newly broken</option></select>{% endif %}
+    <span class="count" id="f-count"></span>
+  </div>
+  <table id="explorer">
+    <thead><tr><th>id</th><th>type</th><th>question</th><th>baseline</th>{% if rec %}<th>recommended</th>{% endif %}<th class="n">recall@5</th></tr></thead>
+    {% for q in questions %}
+    <tbody class="q" data-qtype="{{ q.qtype }}" data-base="{{ q.base_cause }}" data-rec="{{ q.rec_cause }}" data-flip="{{ q.flip }}" data-text="{{ (q.id ~ ' ' ~ q.question)|lower }}">
+      <tr class="row" tabindex="0">
+        <td><code>{{ q.id }}</code></td>
+        <td>{{ q.qtype }} <span class="muted">{{ q.difficulty }}</span></td>
+        <td>{{ q.question }}</td>
+        <td><span class="cause {{ 'ok' if q.base_cause in success else 'fail' }}">{{ q.base_cause }}</span></td>
+        {% if rec %}<td><span class="cause {{ 'ok' if q.rec_cause in success else 'fail' }}">{{ q.rec_cause }}</span>{% if q.flip == "fixed" %} <span class="up">▲</span>{% elif q.flip == "broken" %} <span class="down">▼</span>{% endif %}</td>{% endif %}
+        <td class="n">{{ q.base_r5|f3 }}{% if rec %} → {{ q.rec_r5|f3 }}{% endif %}</td>
+      </tr>
+      <tr class="detail"><td colspan="{{ 6 if rec else 5 }}">
+        {% if q.gold %}
+          {% for g in q.gold %}<h3 style="margin-top:0">Gold span · <code>{{ g.doc }}</code> [{{ g.range }}]</h3><div class="gold-ctx">{{ g.html }}</div>{% endfor %}
+          <p class="muted">Reference answer: {{ q.answer }}</p>
+        {% else %}
+          <p class="muted">Unanswerable: the handbook does not cover this. A good pipeline abstains.</p>
+        {% endif %}
+        <div class="chunks">
+          {% for label, chunks, answer in [("Baseline", q.base_chunks, q.base_answer), ("Recommended", q.rec_chunks, q.rec_answer)] if chunks or label == "Baseline" %}
+          <div>
+            <h3>{{ label }}: final top-k</h3>
+            {% if answer %}<p><b>Answer:</b> {{ answer }}</p>{% endif %}
+            {% for c in chunks %}
+            <div class="chunk {{ 'truncated' if c.status != 'packed' else '' }} {{ 'rel' if c.overlap >= min_overlap else '' }}">
+              <div class="head">#{{ c.rank }} · <code>{{ c.id }}</code> · {{ c.status }} · gold overlap {{ c.overlap|pct }}</div>{{ c.html }}</div>
+            {% else %}<p class="muted">No trace stored.</p>{% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </td></tr>
+    </tbody>
+    {% endfor %}
+  </table>
+</section>
+
+<!-- 9. Methodology -->
+<section>
+  <h2>Methodology and limitations</h2>
+  <ul>
+    <li><b>Gold labels are character spans</b> in the source documents, not chunk ids, so every chunking strategy is scored against the same labels. A chunk is relevant to a span when it overlaps at least {{ (min_overlap * 100)|int }}% of the span's characters, or contains it. The threshold is a choice: lower it and SPLIT failures shrink, raise it and they grow.</li>
+    <li><b>Ranked metrics use the pipeline's final top-k</b> cut at k (a top-4 pipeline gets no credit for a 5th chunk it never uses). recall@ctx and span coverage measure what survived the context budget. Multi-hop questions need every gold span for full recall.</li>
+    <li><b>Failure attribution is deterministic</b>: the first pipeline stage that lost the gold passage is blamed. Multi-hop questions take their worst span's cause.</li>
+    <li><b>Statistics</b>: means carry 95% percentile-bootstrap CIs (1,000 resamples of questions, seeded). Configs are compared with the baseline on the same questions: paired bootstrap CI of the difference and a paired sign-flip permutation test (5,000 permutations). p-values are Holm–Bonferroni adjusted across all finalists. The minimum detectable effect uses the normal approximation with the baseline's per-question SD (×√2).</li>
+    <li><b>Selection bias</b>: successive halving screens configs on 30% and 60% of the same questions used for the final test, so the winner's p-value and gain are somewhat optimistic. Confirm big decisions on fresh questions.</li>
+    <li><b>Tokens are approximate</b>: a regex word/punctuation count, not a model tokenizer. Good for comparing configs, not for billing.</li>
+    <li><b>Latency</b> is wall time of retrieval and reranking on this machine, measured once when a stage was computed (cached afterwards). Treat it as indicative.</li>
+    <li><b>Offline components are stand-ins</b>: the hash embedder has no semantics (it matches character n-grams), and the offline question writer is template-based, so its questions are stilted. Real embedders, rerankers, Claude question generation and Claude judging are available as optional extras.</li>
+    <li><b>Judges</b> (with a generator): correctness and faithfulness verdicts whose evidence quotes can't be found verbatim are marked inconclusive.</li>
+  </ul>
+</section>
+
+<footer>Generated by Ragnostic {{ version }}. Single file, no external resources.</footer>
+</main>
+<script>
+(function () {
+  var groups = Array.prototype.slice.call(document.querySelectorAll("#explorer tbody.q"));
+  function val(id) { var el = document.getElementById(id); return el ? el.value : ""; }
+  function apply() {
+    var text = val("f-text").toLowerCase(), qt = val("f-qtype"), b = val("f-base"), r = val("f-rec"), fl = val("f-flip");
+    var shown = 0;
+    groups.forEach(function (g) {
+      var ok = (!text || g.dataset.text.indexOf(text) >= 0) && (!qt || g.dataset.qtype === qt) &&
+               (!b || g.dataset.base === b) && (!r || g.dataset.rec === r) && (!fl || g.dataset.flip === fl);
+      g.style.display = ok ? "" : "none";
+      if (ok) shown++;
+    });
+    document.getElementById("f-count").textContent = shown + " of " + groups.length + " questions";
+  }
+  ["f-text", "f-qtype", "f-base", "f-rec", "f-flip"].forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.addEventListener("input", apply);
+  });
+  groups.forEach(function (g) {
+    var row = g.querySelector("tr.row");
+    function toggle() { g.classList.toggle("open"); }
+    row.addEventListener("click", toggle);
+    row.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } });
+  });
+  apply();
+})();
+</script>
+</body>
+</html>
