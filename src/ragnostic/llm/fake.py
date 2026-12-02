@@ -140,26 +140,51 @@ def _keyword_score(word: str, original: str) -> float:
     return score
 
 
-def _phrase(sentence: str, rng: random.Random, paraphrase: float) -> str:
-    """Pick 3-5 salient content words from the sentence and maybe paraphrase them."""
-    originals = re.findall(r"[A-Za-z][A-Za-z\-]+", sentence)
+def _salient_words(text: str) -> dict[str, str]:
+    """lower-case word -> original spelling, for content words in order of appearance."""
     seen: dict[str, str] = {}
-    for orig in originals:
+    for orig in re.findall(r"[A-Za-z][A-Za-z\-]+", text):
         low = orig.lower()
         if low in seen or low in GENERIC or low not in set(content_words(orig)):
             continue
         seen[low] = orig
+    return seen
+
+
+def _inflect(word: str) -> str:
+    """Light morphological variation, the way people rephrase ("reconciled" -> "reconcile")."""
+    for suffix, repl in (("ies", "y"), ("ed", ""), ("ing", ""), ("s", "")):
+        if word.endswith(suffix) and len(word) > len(suffix) + 3:
+            return word[: -len(suffix)] + repl
+    return word + "s"
+
+
+def _phrase(sentence: str, rng: random.Random, paraphrase: float, heading: str = "") -> str:
+    """Build the topic phrase of a question.
+
+    2-4 salient words from the evidence sentence (some paraphrased via the synonym table
+    or inflected differently) plus, often, a topic word from the section heading that the
+    sentence itself doesn't contain: people ask "parental leave for birth parents?", not
+    "birth parents receive fully paid?".
+    """
+    seen = _salient_words(sentence)
     if not seen:
         return "this topic"
     ranked = sorted(seen, key=lambda w: -_keyword_score(w, seen[w]))
-    n = min(len(ranked), rng.randint(3, 5))
+    n = min(len(ranked), rng.randint(2, 4))
     chosen = [w for w in seen if w in ranked[:n]]  # keep sentence order
     words = []
     for w in chosen:
-        if w in SYNONYMS and rng.random() < paraphrase:
+        roll = rng.random()
+        if w in SYNONYMS and roll < paraphrase:
             words.append(SYNONYMS[w])
+        elif roll < paraphrase * 0.6 and not seen[w][:1].isupper():
+            words.append(_inflect(w))
         else:
             words.append(seen[w] if seen[w][:1].isupper() and seen[w].lower() != w else w)
+    topic = [w for w in _salient_words(heading) if w not in seen]
+    if topic and rng.random() < 0.7:
+        words = [rng.choice(topic), *words]
     return " ".join(words)
 
 
@@ -179,9 +204,11 @@ def _is_informative(sentence: str) -> bool:
     return bool(re.search(r"\d", sentence)) or bool(re.search(r"\s[A-Z][a-z]+", sentence))
 
 
-def make_question(sentence: str, rng: random.Random, paraphrase: float = 0.45) -> str:
+def make_question(
+    sentence: str, rng: random.Random, paraphrase: float = 0.5, heading: str = ""
+) -> str:
     templates = NUMBER_TEMPLATES if re.search(r"\d", sentence) else PLAIN_TEMPLATES
-    return rng.choice(templates).format(phrase=_phrase(sentence, rng, paraphrase))
+    return rng.choice(templates).format(phrase=_phrase(sentence, rng, paraphrase, heading))
 
 
 def overlap_ratio(question: str, text: str) -> float:
@@ -203,21 +230,40 @@ def _qa_single(p: dict[str, Any]) -> dict[str, Any]:
         return {"question": "", "answer": "", "supporting_quote": ""}
     informative = [s for s in sentences if _is_informative(s)] or sentences
     quote = rng.choice(informative)
-    # Sometimes ground on two consecutive sentences: longer spans stress chunk boundaries.
+    # Sometimes ground on 2-4 consecutive sentences: longer spans stress chunk boundaries.
     idx = sentences.index(quote)
-    if rng.random() < float(p.get("long_span_rate", 0.25)) and idx + 1 < len(sentences):
-        nxt = sentences[idx + 1]
-        a, b = passage.find(quote), passage.find(nxt)
+    roll = rng.random()
+    long_rate = float(p.get("long_span_rate", 0.4))
+    extra = 0
+    if roll < long_rate * 0.35:
+        extra = rng.randint(2, 3)
+    elif roll < long_rate:
+        extra = 1
+    if extra and idx + extra < len(sentences):
+        last = sentences[idx + extra]
+        a = passage.find(quote)
+        b = passage.find(last, a + 1)
         if 0 <= a < b:
-            quote = passage[a : b + len(nxt)]
-    question = make_question(quote, rng, float(p.get("paraphrase", 0.45)))
+            quote = passage[a : b + len(last)]
+    heading = str(p.get("heading", ""))
+    question = make_question(quote, rng, float(p.get("paraphrase", 0.5)), heading)
     return {"question": question, "answer": quote, "supporting_quote": quote}
 
 
 def _qa_multi_hop(p: dict[str, Any]) -> dict[str, Any]:
     rng = _rng(p)
-    a = _qa_single({**p, "passage": p["passage_a"], "long_span_rate": 0.0})
-    b = _qa_single({**p, "passage": p["passage_b"], "long_span_rate": 0.0, "seed": rng.random()})
+    a = _qa_single(
+        {**p, "passage": p["passage_a"], "heading": p.get("heading_a", ""), "long_span_rate": 0}
+    )
+    b = _qa_single(
+        {
+            **p,
+            "passage": p["passage_b"],
+            "heading": p.get("heading_b", ""),
+            "long_span_rate": 0,
+            "seed": rng.randrange(10**9),
+        }
+    )
     if not a["question"] or not b["question"]:
         return {"question": "", "answer": "", "supporting_quotes": []}
     q2 = b["question"][0].lower() + b["question"][1:]
@@ -235,8 +281,12 @@ def _qa_unanswerable(p: dict[str, Any]) -> dict[str, Any]:
 
 
 def _answerable_check(p: dict[str, Any]) -> dict[str, Any]:
-    # Answer from the quote alone: the best-matching sentence of the quote.
-    answer = _extract_answer(p["question"], [p["quote"]], threshold=0.0)
+    # Answer from the quote alone: every quote sentence that shares a word with the
+    # question (falling back to the best-matching sentence).
+    quote = p["quote"]
+    sents = [quote[s:e] for s, e in sentence_spans(quote)]
+    relevant = [s for s in sents if overlap_ratio(p["question"], s) > 0]
+    answer = " ".join(relevant) or _extract_answer(p["question"], [quote], threshold=0.0)
     return {"answer": answer}
 
 

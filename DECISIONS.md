@@ -151,3 +151,39 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: Each question is retrieved individually (query embedding + scoring + top-n) and its wall time stored alongside the ranking. Cache hits return the latency measured when the entry was computed.
 - Why: Latency then reflects the configuration, not whether it happened to be cached. Trade-off: timings carry machine noise from the first computation; they are indicative, which the report says.
 - Revisit if: latency becomes a primary objective; then benchmark separately with repeated runs.
+
+## D-020: How the offline (fake) question writer creates realistic difficulty
+- Milestone: M4
+- Context: A first version copied 3-5 words from the gold sentence into a template; 68% of items were "easy" and BM25 would win every comparison trivially, which would make the demo story dishonest.
+- Options considered: more templates; a synonym table only; mixing in section-heading topic words and morphological variants.
+- Decision: The question phrase uses 2-4 salient words from the evidence, each possibly paraphrased via a synonym table (`refund` → `reimbursement`) or inflected (`reconciled` → `reconcile`), and 70% of the time a topic word from the section heading that the sentence doesn't contain.
+- Why: This mirrors how people actually ask ("parental leave for birth parents?"), and it creates *different* failure profiles per retriever: inflections hurt BM25 but not char-n-gram dense; heading words help heading-aware chunks. Result: 17% easy, 61% medium, 22% hard. Trade-off: fake questions are still visibly templated; the README says so, and `--llm anthropic` produces natural ones.
+- Revisit if: the demo is regenerated with Claude (then drop the heuristics from the story).
+
+## D-021: Generation passages are ~900-char windows that may cross headings
+- Milestone: M4
+- Context: Heading sections in the demo handbook average ~300 chars, which caps gold spans at one or two short sentences, so SPLIT failures could never occur.
+- Decision: Passages are recursive 900-char windows over the whole document, each tagged with the heading of the section it starts in; the fake writer grounds 40% of single questions on 2-4 consecutive sentences.
+- Why: Real questions are sometimes answered by a multi-sentence passage; those are exactly the items that chunk boundaries break. Trade-off: a span can now cross a heading boundary.
+- Revisit if: span-length distribution in health looks unrealistic for a real corpus.
+
+## D-022: Answerability check = answer from the quote alone, then the judge compares with the reference
+- Milestone: M4
+- Context: The brief asks for "a second LLM call must answer correctly from the quote alone".
+- Decision: Call 1 answers using only the quote; call 2 is the same correctness judge used in evaluation (token-F1 ≥ 0.5 offline). Items failing are dropped and counted.
+- Why: Reusing the evaluation judge means "answerable" means the same thing at generation and at scoring time.
+- Revisit if: the judge proves too strict for long multi-sentence references.
+
+## D-023: Unanswerable verification
+- Milestone: M4
+- Context: The brief asks for (a) no BM25 top-20 chunk judged as answering, and (b) an LLM yes/no check.
+- Decision: (a) one call that sees the question and all top-20 passages together; (b) separate yes/no calls on each of the top-3 passages alone. Either "yes" drops the item. Topics come from a list of plausible-but-absent subjects (e.g. "customs for the UK" next to a Norway-only customs doc).
+- Why: A combined check can miss a passage buried in a long list; per-passage checks on the strongest candidates catch that cheaply.
+- Revisit if: generation costs matter (b is 3 extra calls per item).
+
+## D-024: Health MDE uses a planning SD until a baseline run exists
+- Milestone: M4
+- Context: `dataset health` should show the MDE for recall@5 before anything has been run.
+- Decision: Use a planning SD of 0.5 for the per-question difference; once a baseline run exists, the report uses √2 × the baseline's per-question SD.
+- Why: 0.5 is a standard planning value for binary-ish metrics; showing a (conservative) number early is more useful than none. Trade-off: it overstates the MDE when configs are highly correlated, which is the safe direction.
+- Revisit if: users want power analysis from pilot pairs (then use observed SD of differences).
