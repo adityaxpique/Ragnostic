@@ -1,0 +1,93 @@
+# Decisions
+
+Every non-trivial design decision, in the order it was made. Format: context, options, decision, why, and when to revisit.
+
+---
+
+## D-001: Span-level gold labels instead of chunk ids
+- Milestone: M0 (from the brief)
+- Context: A QA set must stay valid while we compare chunkers. Chunk ids change whenever chunk size, overlap or strategy changes.
+- Options considered: (a) gold = chunk ids from one reference chunking; (b) gold = document ids; (c) gold = character spans `(doc_id, start, end)`.
+- Decision: (c). Every gold answer is a character span into the original document text, with `doc.text[start:end] == span.text` checked on load.
+- Why: Spans are independent of chunking, so one dataset can score any number of chunkers fairly. Doc-level gold is too coarse (a 5,000-char doc "hit" says nothing about whether the answer was in the retrieved chunk). Trade-off: relevance becomes a graded overlap computation instead of set membership, and we need a threshold (`min_overlap`).
+- Revisit if: the corpus has heavy preprocessing (PDF → text) where offsets into raw text aren't stable; then anchor spans to the parsed text and version the parser.
+
+## D-002: Deterministic, ordered failure attribution
+- Milestone: M0 (from the brief)
+- Context: For each failed question we want exactly one primary cause so that cause distributions sum to 100% and can be compared across configs.
+- Options considered: (a) multi-label causes; (b) LLM-judged causes; (c) a fixed precedence order of deterministic checks.
+- Decision: (c) SPLIT → NOT_RETRIEVED → RANKED_OUT → TRUNCATED → RETRIEVAL_OK, refined by generation outcomes.
+- Why: The order follows the pipeline: if no chunk can ever be relevant (SPLIT), retrieval is irrelevant; if nothing relevant was in the pool, ranking is irrelevant; and so on. It's reproducible, cheap, and explainable. Trade-off: a question that is both SPLIT and would have been ranked out only reports SPLIT. Per-span causes are recorded for multi-hop to keep the detail.
+- Revisit if: users want "contributing causes" in addition to the primary one.
+
+## D-003: Write our own BM25
+- Milestone: M0 (from the brief)
+- Context: We need a lexical retriever that works offline.
+- Options considered: `rank_bm25`, `bm25s`, Elasticsearch/OpenSearch, our own.
+- Decision: Own Okapi BM25 (k1=1.5, b=0.75), ~60 lines, numpy-vectorised scoring over a sparse posting dict.
+- Why: Deterministic, no dependency, trivially cacheable as JSON stats, and easy to explain. Corpus sizes here are small (hundreds to low thousands of chunks).
+- Revisit if: corpora grow past ~100k chunks; switch to `bm25s` (sparse matrix) behind the same interface.
+
+## D-004: numpy brute-force cosine search instead of FAISS / a vector database
+- Milestone: M0 (from the brief)
+- Context: Dense retrieval needs nearest-neighbour search.
+- Options considered: FAISS, hnswlib, Chroma/Qdrant, brute force with numpy.
+- Decision: Brute force: L2-normalised embeddings, one matrix multiply per batch of questions.
+- Why: Exact results (approximate NN would add its own recall error and confound the diagnosis), no install friction on Windows/macOS, and at ~1k chunks × 80 questions it's a few milliseconds. Trade-off: O(N) per query, does not scale to millions.
+- Revisit if: a user corpus exceeds ~200k chunks; then add an optional FAISS-flat index (still exact).
+
+## D-005: Hash embedder as the offline default
+- Milestone: M0 (from the brief)
+- Context: The core must run with no model downloads, but dense retrieval should behave differently from BM25 so hybrid search is meaningful.
+- Options considered: TF-IDF + SVD (LSA), random projections of BM25 vectors, hashed n-gram features.
+- Decision: Signed hashing trick over character 3–5-grams plus word unigrams into 1024 dims, L2-normalised.
+- Why: Deterministic, no fitting step (so it's independent of corpus statistics and cacheable per chunk), and char n-grams give fuzzy/morphological matching that BM25 lacks ("refunds" ~ "refund"). Trade-off: it has no semantics; synonyms don't match. That's acceptable because the point offline is to exercise the machinery and show that different retrievers fail differently.
+- Revisit if: never for offline mode; real users should use `st:<model>`.
+
+## D-006: Successive halving instead of a full grid
+- Milestone: M0 (from the brief)
+- Context: The demo space is 100–200 configs; full evaluation of each on every question wastes time on obviously bad configs.
+- Options considered: full grid, random search, Bayesian optimisation (Optuna), successive halving.
+- Decision: Successive halving: 30% of questions → keep top ⅓ → 60% → keep top ⅓ → 100%. Baseline always 100%.
+- Why: Simple, parallel-friendly, no surrogate model to explain, and works well because retrieval metrics are cheap to estimate on a subset. Trade-off: a config that is only good on a minority question type can be dropped early; the stratified subsample (by qtype) reduces that risk.
+- Revisit if: spaces get large (>1,000 configs) or contain continuous parameters → Bayesian search.
+
+## D-007: Paired permutation test + Holm–Bonferroni
+- Milestone: M0 (from the brief)
+- Context: We compare many configs to one baseline on the same questions.
+- Options considered: unpaired t-tests, paired t-test, Wilcoxon signed-rank, paired permutation test; Bonferroni, Holm, Benjamini–Hochberg.
+- Decision: Paired permutation test (random sign flips of per-question differences, 5,000 permutations) for p-values; paired bootstrap for CIs; Holm–Bonferroni across all configs vs baseline.
+- Why: Per-question metrics are bounded and often binary (hit@k), so normality assumptions are poor; the permutation test is exact in spirit and assumption-light. Pairing removes between-question variance, which dominates. Holm controls family-wise error and is uniformly more powerful than Bonferroni. Trade-off: FWER control is conservative with 100+ comparisons; only finalists (fully evaluated configs) are compared, which keeps the family small.
+- Revisit if: users want FDR control for exploratory work (BH).
+
+## D-008: Approximate regex tokeniser
+- Milestone: M0 (from the brief)
+- Context: Context budgets and costs are measured in tokens.
+- Options considered: tiktoken, a HF tokenizer, a regex approximation.
+- Decision: `len(re.findall(r"\w+|[^\w\s]", text))`.
+- Why: No download, deterministic, fast. It overestimates slightly vs BPE for punctuation-heavy text and underestimates for long rare words; for relative comparisons between configs that's fine. Documented as an approximation in the report.
+- Revisit if: absolute cost numbers matter; plug a real tokenizer behind the same function.
+
+## D-009: Inline SVG charts generated in Python
+- Milestone: M0 (from the brief)
+- Context: The report must be one file and open offline.
+- Options considered: matplotlib PNGs (base64), Plotly/Vega with CDN, inline SVG.
+- Decision: Hand-written SVG helpers (bar, stacked bar, scatter, CI whiskers).
+- Why: Zero dependencies, crisp at any zoom, tiny files, and fully offline. Trade-off: no interactivity beyond `<title>` tooltips; we write a little more code.
+- Revisit if: charts become complex enough to justify a dependency.
+
+## D-010: Repository layout: project at repo root, `main` branch
+- Milestone: M0
+- Context: The brief shows a `ragnostic/` folder containing `pyproject.toml`; the git repo already exists at the project folder and was on an unborn `master` branch.
+- Options considered: nest the project in `ragnostic/`; put it at the repo root.
+- Decision: Repo root is the project root. Switched the unborn branch to `main` (no history rewritten—there were no commits) because the brief says to push `main`.
+- Why: A nested folder adds a pointless `cd` to every instruction.
+- Revisit if: the repo becomes a monorepo.
+
+## D-011: `make` targets delegate to a `ragnostic demo` command
+- Milestone: M0
+- Context: The dev machine is Windows without `make`; the brief wants `make demo-offline` etc.
+- Options considered: Python scripts in `scripts/`; shell scripts; a CLI subcommand.
+- Decision: `ragnostic demo offline|models|llm` implements the demo; the Makefile is a thin wrapper.
+- Why: Works identically with or without `make`, and the demo logic is testable Python.
+- Revisit if: never.
