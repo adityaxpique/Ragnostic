@@ -116,8 +116,6 @@ class ChunkerConfig(_Cfg):
     def _check(self) -> ChunkerConfig:
         if self.overlap >= self.size:
             raise ValueError("chunker overlap must be smaller than size")
-        if self.type == "markdown_heading":
-            self.overlap = 0  # sections are split on headings, not with a sliding window
         return self
 
 
