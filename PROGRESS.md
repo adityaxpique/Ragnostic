@@ -7,6 +7,9 @@
 - [x] M2 Demo corpus (26 docs) + chunkers with offset invariants
 - [x] M3 Hash embedder, BM25, retrievers, MMR, packer, fake generator, engine + cache
 - [x] M4 Dataset generation (fake) + filters + span verification + health + review UI; demo/qa.jsonl
+- [x] M5 Relevance + metrics + judge (fake)
+- [x] M6 Attribution + `diagnose`
+- [x] M7 Stats (bootstrap, paired tests, Holm, MDE)
 
 ## Blocked
 
@@ -19,3 +22,6 @@
 - M2: 26-doc Northwind handbook (46k chars; tables, numbered procedures, regional variants). Four chunkers, range-based so offsets are exact; 29 property tests over all docs.
 - M3: content-addressed StageCache (disk + memory), HashEmbedder (CRC32 signed hashing), own BM25, dense/bm25/hybrid (RRF, alpha) retrieval, MMR, packer, fake/Claude generator, Engine. Cache test: changing only the reranker -> 0 chunk/embed/index/retrieve misses.
 - M4: span-grounded generation (single / multi-hop via BM25 partner passages / unanswerable with top-20 + yes/no verification), answerability filter via judge, Jaccard dedupe, lexical-overlap difficulty, health (coverage, span lengths, MDE), Rich review loop. demo/qa.jsonl: 80 items (48/16/16), 26/26 docs covered, 17% easy.
+- M5: span-overlap relevance (graded; contains-or->=min_overlap), hit/recall@{1,3,5} on the final top-k, recall@ctx, MRR, graded nDCG@5, context precision, span coverage, tokens, latency; judges with evidence-substring verification.
+- M6: ordered attribution (SPLIT > NOT_RETRIEVED > RANKED_OUT > TRUNCATED > OK, generation refinements, abstention causes), Runner, `run` / `diagnose [--cause]` / `compare`. Baseline diagnosis on the demo: RETRIEVAL_OK 39, RANKED_OUT 18, NOT_RETRIEVED 4, TRUNCATED 3, N/A 16 (unanswerable, no generator); recall@5 0.688 [0.586, 0.789].
+- M7: seeded percentile bootstrap, paired bootstrap of differences, sign-flip permutation test, Holm, MDE (normal approximation). 86 tests passing.

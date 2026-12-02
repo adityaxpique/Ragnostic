@@ -187,3 +187,24 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: Use a planning SD of 0.5 for the per-question difference; once a baseline run exists, the report uses √2 × the baseline's per-question SD.
 - Why: 0.5 is a standard planning value for binary-ish metrics; showing a (conservative) number early is more useful than none. Trade-off: it overstates the MDE when configs are highly correlated, which is the safe direction.
 - Revisit if: users want power analysis from pilot pairs (then use observed SD of differences).
+
+## D-025: Ranked metrics use the pipeline's final top-k, cut at k
+- Milestone: M5
+- Context: recall@5 is the default objective, but configs have top_k in {4, 6, 8}. Computing recall@5 on the reranked pool would give a top-4 pipeline credit for a 5th chunk it never passes on, and would make top_k irrelevant to the objective.
+- Options considered: recall@k over the reranked pool (classic IR); over `min(k, top_k)` of the final list; only over the packed context.
+- Decision: hit@k / recall@k / nDCG@k use the first `min(k, top_k)` chunks of the final list. MRR uses the whole reranked pool. `recall@ctx` and `span_coverage` measure what survived packing.
+- Why: The metric reflects what the pipeline actually uses; truncation shows up separately (recall@ctx, TRUNCATED). Trade-off: recall@5 is not comparable with published IR recall@5 numbers.
+- Revisit if: users want pure ranking-quality comparisons (add `pool_recall@k`).
+
+## D-026: SPLIT = no chunk in the chunk set is relevant
+- Milestone: M6
+- Context: The brief defines SPLIT as "the span is spread over ≥2 chunks and no single chunk reaches min_overlap".
+- Decision: Implemented as "no chunk in the whole chunk set is relevant to the span" (relevant = contains it or overlaps ≥ min_overlap). If no chunk can be relevant, the span is necessarily spread over ≥2 chunks (or lost to whitespace trimming).
+- Why: It is the exact condition under which no retriever could ever succeed, which is what makes it the first check. Trade-off: none in practice.
+- Revisit if: chunkers start dropping text (then distinguish SPLIT from DROPPED).
+
+## D-027: p-values use a sign-flip permutation test with the +1 correction
+- Milestone: M7
+- Decision: p = (#{|mean(sign·d)| ≥ |mean(d)|} + 1) / (B + 1), B = 5,000 random sign vectors, seeded.
+- Why: The +1 keeps p > 0 and makes the Monte Carlo test valid (never anti-conservative). Identical runs give p = 1 exactly, a constant shift gives p ≈ 1/(B+1).
+- Revisit if: n is tiny (< 15); then enumerate all 2^n sign patterns exactly.

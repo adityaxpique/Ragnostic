@@ -350,6 +350,9 @@ class RunResult(BaseModel):
     cost: Cost = Field(default_factory=Cost)
     traces: list[Trace] | None = None
     versions: dict[str, str] = Field(default_factory=dict)
+    corpus_path: str = ""
+    qa_path: str = ""
+    min_overlap: float = 0.5
 
     @field_validator("fraction")
     @classmethod
@@ -425,3 +428,6 @@ class SearchResult(BaseModel):
     prescription: Prescription | None = None
     mde: float | None = None
     elapsed_s: float = 0.0
+    corpus_path: str = ""
+    qa_path: str = ""
+    versions: dict[str, str] = Field(default_factory=dict)

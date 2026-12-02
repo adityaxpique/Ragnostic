@@ -133,3 +133,69 @@ def cache_clear(root: Path = typer.Option(Path(".ragnostic") / "cache", "--root"
 
     n = StageCache(root).clear()
     console.print(f"Removed {n} cache entries.")
+
+
+# --------------------------------------------------------------------------- run / diagnose
+
+
+def _runner(corpus: Path, qa: Path, min_overlap: float = 0.5, cache_dir: Path = Path(".ragnostic")):
+    from ragnostic.pipeline.engine import Engine
+    from ragnostic.runner import Runner
+
+    docs = load_corpus(corpus)
+    items = read_qa(qa, docs)
+    return Runner(Engine(docs, items, cache_dir=cache_dir), min_overlap=min_overlap)
+
+
+@app.command()
+def run(
+    corpus: Path = typer.Option(..., "--corpus"),
+    qa: Path = typer.Option(..., "--qa"),
+    config: Path = typer.Option(..., "--config", help="Pipeline config YAML."),
+    min_overlap: float = typer.Option(0.5, help="Span overlap needed for a chunk to count."),
+) -> None:
+    """Evaluate one pipeline config; prints metrics and the failure attribution."""
+    from ragnostic.config import load_pipeline_config
+    from ragnostic.report.console import print_diagnosis, print_run
+    from ragnostic.runner import save_run
+
+    runner = _runner(corpus, qa, min_overlap)
+    result = runner.run(load_pipeline_config(config))
+    result.corpus_path, result.qa_path = str(corpus), str(qa)
+    path = save_run(result)
+    print_run(console, result)
+    print_diagnosis(console, result)
+    console.print(f"Saved run [bold]{result.run_id}[/bold] -> {path}")
+
+
+@app.command()
+def diagnose(
+    run_id: str = typer.Argument("latest", help="Run id (prefix ok) or 'latest'."),
+    cause: str | None = typer.Option(None, "--cause", help="List questions with this cause."),
+    limit: int = typer.Option(10, help="Max questions to list with --cause."),
+) -> None:
+    """Failure attribution table for a run; --cause lists examples with retrieved chunks."""
+    from ragnostic.report.console import print_cause_examples, print_diagnosis
+    from ragnostic.runner import load_run
+
+    result = load_run(run_id)
+    print_diagnosis(console, result)
+    if cause:
+        docs = load_corpus(result.corpus_path)
+        items = {i.id: i for i in read_qa(result.qa_path, docs)}
+        print_cause_examples(console, result, cause.upper(), docs, items, limit)
+
+
+@app.command()
+def compare(
+    run_a: str = typer.Argument(..., help="Baseline run id."),
+    run_b: str = typer.Argument(..., help="Candidate run id."),
+) -> None:
+    """Paired comparison of two runs (bootstrap CI of the difference + permutation p)."""
+    from ragnostic.report.console import KEY_METRICS, print_comparison
+    from ragnostic.runner import load_run
+    from ragnostic.stats.compare import compare_runs
+
+    a, b = load_run(run_a), load_run(run_b)
+    comps = [compare_runs(a, b, m) for m in KEY_METRICS if m in a.aggregates and m in b.aggregates]
+    print_comparison(console, comps, a, b)
