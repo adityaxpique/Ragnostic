@@ -280,3 +280,11 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: `ragnostic export SEARCH_ID --format langchain|llamaindex` prints code that recreates the recommended config, with comments wherever the framework has no exact equivalent (LangChain's EnsembleRetriever does weighted RRF, not min-max alpha fusion; LlamaIndex splitters count tokens, not characters; the hash embedder is replaced with a real model).
 - Why: The prescription is only useful if it's easy to apply; pretending the mapping is exact would be misleading. Snippets are tested to parse, not to run (no framework dependencies).
 - Revisit if: either framework's APIs change; pin versions in the comments then.
+
+## D-039: Ties are broken deterministically, not on measured latency
+- Milestone: post-M11 (found while re-running the demo)
+- Context: The brief's default objective tie-breaks on p95 latency. On the demo, several finalists tie *exactly* on recall@5 (they retrieve the same chunks), and their p95 latencies differ by fractions of a millisecond of machine noise. Re-running the same search recommended `top_k 6 → 8` or `budget 600 → 1500` on some runs and not others.
+- Options considered: keep latency (irreproducible); round latency (still flips at boundaries); deterministic cost ordering.
+- Decision: Sort key = (feasible, metric, −tie_break [default: mean context tokens], −context budget, −top_k, −index size, config hash). Latency is still measured, reported in the cost table and used on the Pareto frontier, but never decides the recommendation.
+- Why: The same inputs must give the same prescription on any machine; and among equally good configs the cheaper, simpler one is the right recommendation anyway. Verified: three warm-cache runs and one cold-cache run give the identical prescription.
+- Revisit if: latency is measured robustly (repeated, warm, percentile over many runs), e.g. for real embedders where differences are tens of milliseconds and meaningful.

@@ -47,6 +47,15 @@ def objective_key(run: RunResult, obj: Objective, scale: dict[str, float] | None
     agg = run.aggregates
     tokens = agg["context_tokens"].mean if "context_tokens" in agg else 0.0
     tie = getattr(run.cost, obj.tie_break, 0.0)
+    # Remaining ties go to the cheaper, simpler config, then the config hash, so the result
+    # never depends on timing noise (see D-039). Latency is shown, not used to decide.
+    cfg = run.config
+    rest = (
+        -cfg.context_budget_tokens,
+        -cfg.top_k,
+        -run.cost.index_size_bytes,
+        run.config_hash,
+    )
     if obj.type == "weighted":
         score = 0.0
         for name, w in obj.weights.items():
@@ -54,15 +63,15 @@ def objective_key(run: RunResult, obj: Objective, scale: dict[str, float] | None
                 score -= w * tokens / ((scale or {}).get("context_tokens") or 1.0)
             elif name in agg:
                 score += w * agg[name].mean
-        return (1, score, -tie)
+        return (1, score, -tie, *rest)
     feasible = obj.max_context_tokens is None or tokens <= obj.max_context_tokens
     value = agg[obj.metric].mean if obj.metric in agg else 0.0
-    return (int(feasible), value, -tie)
+    return (int(feasible), value, -tie, *rest)
 
 
 def objective_score(run: RunResult, obj: Objective, scale: dict[str, float] | None = None) -> float:
     """A single number for logs and charts (infeasible configs are shifted down by 1)."""
-    feasible, value, _ = objective_key(run, obj, scale)
+    feasible, value = objective_key(run, obj, scale)[:2]
     return value if feasible else value - 1.0
 
 

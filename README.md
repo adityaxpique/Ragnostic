@@ -144,7 +144,7 @@ uv run ragnostic init                 # writes baseline.yaml and space.yaml to e
    uv run ragnostic compare RUN_A RUN_B
    ```
 
-In `space.yaml` any leaf can be a list (cartesian product), a section can be a list of alternatives, `exclude` drops partial configs, and the objective is either "maximise recall@5 subject to mean context tokens ≤ budget" (tie-break on p95 latency) or a weighted sum. `--budget-configs N` caps round 1 with a seeded sample.
+In `space.yaml` any leaf can be a list (cartesian product), a section can be a list of alternatives, `exclude` drops partial configs, and the objective is either "maximise recall@5 subject to mean context tokens ≤ budget" (ties broken deterministically on mean context tokens, then the smaller budget, top_k and index) or a weighted sum. `--budget-configs N` caps round 1 with a seeded sample.
 
 Everything is cached by content hash under `.ragnostic/cache/` (chunk → embed → index → retrieve → rerank), so changing only the reranker reuses chunks, embeddings and indexes. `ragnostic cache stats` / `ragnostic cache clear`.
 

@@ -316,6 +316,7 @@ objective:
   type: constrained
   metric: recall@5
   max_context_tokens: 1200
+  tie_break: mean_context_tokens
 halving: {fractions: [0.3, 0.6, 1.0], keep: 0.3333, seed: 7}
 """
 

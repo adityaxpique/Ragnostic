@@ -36,7 +36,9 @@ class Objective(BaseModel):
     type: Literal["constrained", "weighted"] = "constrained"
     metric: str = "recall@5"
     max_context_tokens: float | None = None  # constraint on mean context tokens
-    tie_break: str = "p95_latency_ms"
+    # Ties on the metric are common (many configs retrieve the same chunks). Break them on
+    # a deterministic cost; latency is machine noise at this scale (see D-039).
+    tie_break: str = "mean_context_tokens"
     weights: dict[str, float] = Field(
         default_factory=lambda: {"recall@5": 1.0, "mrr": 0.5, "context_tokens": 0.2}
     )

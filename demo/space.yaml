@@ -33,7 +33,7 @@ objective:
   type: constrained          # or: weighted (uses `weights`)
   metric: recall@5
   max_context_tokens: 1000   # mean packed tokens per question must stay within this
-  tie_break: p95_latency_ms
+  tie_break: mean_context_tokens   # then smaller budget, top_k, index
 
 halving:
   fractions: [0.3, 0.6, 1.0]
