@@ -91,3 +91,34 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: `ragnostic demo offline|models|llm` implements the demo; the Makefile is a thin wrapper.
 - Why: Works identically with or without `make`, and the demo logic is testable Python.
 - Revisit if: never.
+
+## D-012: Offsets are defined on LF-normalised text
+- Milestone: M1
+- Context: Gold spans are character offsets. Git on Windows can check files out with CRLF line endings, which would shift every offset after the first line.
+- Options considered: store offsets into raw bytes; forbid CRLF; normalise on load.
+- Decision: The loader converts `\r\n`/`\r` to `\n` before hashing and indexing, and `.gitattributes` forces LF for the repo.
+- Why: Belt and braces. A dataset labelled on macOS must validate on Windows and vice versa. Trade-off: offsets don't index the raw file bytes on a CRLF checkout, only the loaded text.
+- Revisit if: we ingest binary formats where "text" is a parser output (then version the parser instead).
+
+## D-013: Chunk ids encode offsets (`doc_id#start-end`)
+- Milestone: M1
+- Context: Traces, reports and the per-question explorer need to show what a retrieved chunk contained, for any config, long after the run.
+- Options considered: opaque ids + a stored chunk table per run; offset-encoding ids.
+- Decision: `chunk_id = f"{doc_id}#{start}-{end}"`.
+- Why: Any chunk can be reconstructed from the corpus and its id, so relevance can be computed and displayed without loading the chunk cache. Ids are naturally unique within one chunking. Trade-off: ids are longer; two chunkers producing the same range share an id (which is correct—they are the same text).
+- Revisit if: chunk text ever stops being a pure substring of the doc (e.g. header prefixes inside chunk text; we keep headers in a separate field for exactly this reason).
+
+## D-014: One LLM protocol with task-tagged requests; the fake dispatches on the task
+- Milestone: M1
+- Context: Offline mode needs an LLM stand-in for dataset generation, answering and judging, and it must exercise the same code paths as Claude.
+- Options considered: separate "fake generator"/"fake judge" classes outside the LLM layer; a fake that pattern-matches prompts; task-tagged requests with structured payloads.
+- Decision: `LLMRequest(task, system, prompt, payload)`. Claude reads the prompt; the `FakeLLM` reads `task` + `payload` and runs a deterministic heuristic.
+- Why: Grounding, filtering, JSON parsing and caching code is identical in both modes, so offline tests cover the real logic. Trade-off: the payload duplicates information already in the prompt.
+- Revisit if: prompts and payloads drift apart (a test could render both).
+
+## D-015: Claude calls use structured outputs and low effort; no temperature
+- Milestone: M1
+- Context: The brief asks for temperature-0 structured judging. Current Claude models reject sampling parameters (`temperature` returns 400 on recent API versions) and Haiku/Sonnet 5.5 run adaptive thinking.
+- Decision: Send `output_config.format` (JSON schema) for structured tasks and `output_config.effort = "low"` for these short tasks; no temperature. Determinism comes from the SQLite response cache instead.
+- Why: Schema-constrained output removes parse failures; caching makes reruns reproducible and free.
+- Revisit if: judge agreement studies show low effort hurts judging quality (then raise effort for the judge only).

@@ -39,7 +39,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
-ignore = ["B008"]  # Typer uses function calls in defaults
+ignore = ["B008", "E501"]  # B008: Typer defaults; E501: the formatter owns line length
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
