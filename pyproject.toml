@@ -19,8 +19,8 @@ models = ["sentence-transformers>=3.0"]
 llm = ["anthropic>=0.40"]
 
 [project.scripts]
-ragnostic = "ragnostic.cli:app"
-rgn = "ragnostic.cli:app"
+ragnostic = "ragnostic.cli:entrypoint"
+rgn = "ragnostic.cli:entrypoint"
 
 [dependency-groups]
 dev = ["pytest>=8.0", "ruff>=0.6"]

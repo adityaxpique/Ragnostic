@@ -261,3 +261,22 @@ Every non-trivial design decision, in the order it was made. Format: context, op
 - Decision: Strip traces from other finalists after the prescription is chosen. Per-question metrics and causes are kept for all finalists.
 - Why: The explorer needs baseline vs recommended chunks; stacked bars need only cause counts. results.json is ~7 MB for the demo.
 - Revisit if: users want to explore any finalist (add `--keep-traces all`).
+
+## D-036: Missing extras fail with one actionable line, not a traceback
+- Milestone: M10
+- Context: The core must work without `[models]` or `[llm]`; configs may still ask for `st:` embedders, cross-encoders or Claude.
+- Decision: Optional packages are imported lazily inside the component that needs them and raise `LLMUnavailable("... install it with: uv sync --extra models")`. The console-script entry point (`ragnostic.cli:entrypoint`) catches that error and exits 1 with the message.
+- Why: A user who copies a config from the README gets told exactly what to install. Tests cover both the missing-extra path and (with a stub client) the Claude request shape, so nothing needs network.
+- Revisit if: more extras appear (then add a `ragnostic doctor` command that lists what's available).
+
+## D-037: The LLM demo is deliberately tiny
+- Milestone: M10
+- Decision: `demo llm` uses a stratified 30-question subset, 4 retriever configs, halving 50% → 100% keeping half (≤ 2 finalists), Haiku 5.5 for answers and Sonnet 5.5 for judging, with every response cached in SQLite.
+- Why: The brief caps it at ≤ 30 questions and ≤ 5 finalists; reruns are free thanks to the cache.
+- Revisit if: someone wants a full generation study (raise n; the MDE will tell them how far).
+
+## D-038: Framework export emits starting-point snippets with explicit approximations
+- Milestone: stretch
+- Decision: `ragnostic export SEARCH_ID --format langchain|llamaindex` prints code that recreates the recommended config, with comments wherever the framework has no exact equivalent (LangChain's EnsembleRetriever does weighted RRF, not min-max alpha fusion; LlamaIndex splitters count tokens, not characters; the hash embedder is replaced with a real model).
+- Why: The prescription is only useful if it's easy to apply; pretending the mapping is exact would be misleading. Snippets are tested to parse, not to run (no framework dependencies).
+- Revisit if: either framework's APIs change; pin versions in the comments then.

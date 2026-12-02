@@ -1,0 +1,11 @@
+# Small on purpose: 30 questions, 4 configs, at most 2 finalists, so the Claude bill stays tiny.
+# Answers: claude-haiku-5-5. Judging: claude-sonnet-5-5. Responses are cached in .ragnostic/.
+name: demo-llm
+retriever: [dense, bm25, {type: hybrid, fusion: rrf}, {type: hybrid, fusion: alpha, alpha: 0.3}]
+context_budget_tokens: [800]
+generator: {type: anthropic, model: claude-haiku-5-5}
+objective:
+  type: constrained
+  metric: recall@5
+  max_context_tokens: 1000
+halving: {fractions: [0.5, 1.0], keep: 0.5, seed: 7}

@@ -1,0 +1,9 @@
+# `make demo-llm`: the Cenra-like baseline plus Claude answering (needs [llm] + ANTHROPIC_API_KEY).
+name: cenra-baseline-claude
+chunker: {type: recursive, size: 700, overlap: 200, unit: chars}
+embedder: {type: hash}
+retriever: {type: dense, candidate_pool: 50}
+reranker: {type: none}
+top_k: 6
+context_budget_tokens: 600
+generator: {type: anthropic, model: claude-haiku-5-5}

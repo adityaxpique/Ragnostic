@@ -31,6 +31,17 @@ for _stream in (sys.stdout, sys.stderr):
 console = Console()
 
 
+def entrypoint() -> None:
+    """Console-script entry: turn missing optional extras into a clear one-line error."""
+    from ragnostic.llm.base import LLMUnavailable
+
+    try:
+        app()
+    except LLMUnavailable as exc:
+        console.print(f"[red]{exc}[/red]")
+        raise SystemExit(1) from None
+
+
 @app.callback()
 def main() -> None:
     """Ragnostic: diagnose why a RAG pipeline fails, prescribe the fix, prove it."""
@@ -331,3 +342,31 @@ def demo(
     from ragnostic.demo import run_demo
 
     run_demo(mode, out, regenerate, console)
+
+
+@app.command()
+def export(
+    source: str = typer.Argument(
+        "latest", help="SEARCH_ID (exports the recommendation) or a config YAML."
+    ),
+    fmt: str = typer.Option("langchain", "--format", help="langchain | llamaindex"),
+) -> None:
+    """Print a LangChain or LlamaIndex starting-point snippet for a config."""
+    from ragnostic.config import load_pipeline_config
+    from ragnostic.export import to_langchain, to_llamaindex
+    from ragnostic.search.search import load_search
+
+    if source.endswith((".yaml", ".yml")):
+        cfg = load_pipeline_config(source)
+    else:
+        result = load_search(source)
+        p = result.prescription
+        if p is None or p.recommended_hash is None:
+            console.print("This search has no significant recommendation; exporting the baseline.")
+            cfg = result.baseline.config
+        else:
+            cfg = result.configs[p.recommended_hash]
+    render = {"langchain": to_langchain, "llamaindex": to_llamaindex}.get(fmt)
+    if render is None:
+        raise typer.BadParameter("--format must be langchain or llamaindex")
+    typer.echo(render(cfg))

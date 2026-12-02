@@ -1,0 +1,29 @@
+# `make demo-models`: real embedders and a cross-encoder (needs the [models] extra;
+# downloads ~200 MB of model weights on first use). Fields not listed come from the baseline.
+name: demo-models
+
+chunker:
+  - {type: recursive, size: 400, overlap: 80}
+  - {type: recursive, size: 700, overlap: 200}
+  - {type: markdown_heading, size: 600}
+
+embedder:
+  - hash
+  - st:sentence-transformers/all-MiniLM-L6-v2
+  - st:BAAI/bge-small-en-v1.5
+
+retriever: [dense, {type: hybrid, fusion: rrf}]
+
+reranker:
+  - none
+  - cross_encoder:cross-encoder/ms-marco-MiniLM-L-6-v2
+
+top_k: [4, 6]
+context_budget_tokens: [800]
+
+objective:
+  type: constrained
+  metric: recall@5
+  max_context_tokens: 1000
+
+halving: {fractions: [0.3, 0.6, 1.0], keep: 0.3333, seed: 7}
