@@ -18,7 +18,7 @@ Baseline = Cenra-like config (recursive 700/200, dense only, top-6, no reranker,
 
 > Change retriever dense → hybrid (alpha 0.3) and context budget 600 → 800: **recall@5 +25.8 pts (95% CI +14.8 to +37.5, p<0.01 Holm-adjusted), RANKED_OUT failures 22% → 5%, context tokens +18%.** 23 questions fixed, 2 newly broken. MDE at n=64 answerable: ±20.9 pts.
 
-With real models (`make demo-models`, verified on this machine):
+With real models (`make demo-models`, verified on this machine; this run predates the deterministic tie-break in D-039, so a rerun may pick a different config among exact ties, with the same recall@5):
 
 > Change chunker recursive 700/200 → heading chunks (max 600), embedder hash → BAAI/bge-small-en-v1.5, retriever dense → hybrid (RRF) and context budget 600 → 800: **recall@5 +27.3 pts (95% CI +17.2 to +39.1, p<0.01 Holm-adjusted), RANKED_OUT 22% → 2%, context tokens −35%.**
 
