@@ -12,7 +12,10 @@ embedder:
   - st:sentence-transformers/all-MiniLM-L6-v2
   - st:BAAI/bge-small-en-v1.5
 
-retriever: [dense, {type: hybrid, fusion: rrf}]
+# A 20-candidate pool keeps cross-encoding affordable on a CPU (20 pairs per question).
+retriever:
+  - {type: dense, candidate_pool: 20}
+  - {type: hybrid, fusion: rrf, candidate_pool: 20}
 
 reranker:
   - none

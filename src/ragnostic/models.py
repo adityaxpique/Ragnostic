@@ -140,6 +140,8 @@ class EmbedderConfig(_Cfg):
             self.model = "sentence-transformers/all-MiniLM-L6-v2"
         if self.type == "hash":
             self.model = None
+        if self.type == "st":
+            self.dim = 0  # `dim` only applies to the hash embedder; st models fix their own
         return self
 
 
